@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instagram Auto Poster</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #fafafa;
+      color: #1a1a1a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+    .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 2rem; }
+
+    /* Status bar */
+    #status-bar {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .badge {
+      padding: 0.35rem 0.9rem;
+      border-radius: 99px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .badge.ok   { background: #d1fae5; color: #065f46; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.err  { background: #fee2e2; color: #991b1b; }
+
+    /* Card */
+    .card {
+      background: #fff;
+      border-radius: 1rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 2rem;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .field { margin-bottom: 1.25rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 0.5rem;
+      font-size: 0.95rem;
+      transition: border-color .2s;
+    }
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: #6366f1;
+    }
+    textarea { resize: vertical; min-height: 80px; }
+
+    /* Drop zone */
+    #drop-zone {
+      border: 2px dashed #d1d5db;
+      border-radius: 0.75rem;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    #drop-zone.dragover { border-color: #6366f1; background: #eef2ff; }
+    #drop-zone input { display: none; }
+    #drop-zone p { color: #6b7280; font-size: 0.9rem; margin-top: 0.4rem; }
+    #preview {
+      max-width: 100%;
+      max-height: 200px;
+      border-radius: 0.5rem;
+      margin-top: 1rem;
+      display: none;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 0.8rem;
+      border: none;
+      border-radius: 0.6rem;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg,#6366f1,#8b5cf6); color: #fff; }
+    .btn-outline {
+      background: transparent;
+      border: 2px solid #6366f1;
+      color: #6366f1;
+      margin-bottom: 0.75rem;
+    }
+
+    /* Steps */
+    #steps { margin-top: 1.5rem; }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.55rem 0;
+      font-size: 0.9rem;
+      color: #9ca3af;
+    }
+    .step.active { color: #1a1a1a; }
+    .step.done   { color: #10b981; }
+    .step .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      flex-shrink: 0;
+    }
+    .step.active .dot { background: #6366f1; }
+    .step.done   .dot { background: #10b981; }
+
+    /* Result */
+    #result {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border-radius: 0.6rem;
+      font-size: 0.9rem;
+      display: none;
+    }
+    #result.success { background: #d1fae5; color: #065f46; }
+    #result.error   { background: #fee2e2; color: #991b1b; }
+
+    #result-img { display: none; max-width: 100%; border-radius: 0.5rem; margin-top: 1rem; }
+
+    details { margin-top: 1.25rem; }
+    summary { font-size: 0.82rem; color: #6b7280; cursor: pointer; }
+    .advanced { margin-top: 0.75rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .advanced .field { flex: 1; min-width: 140px; margin-bottom: 0; }
+  </style>
+</head>
+<body>
+
+<h1>Instagram Auto Poster</h1>
+<p class="subtitle">Canva でテロップ挿入 → Instagram 投稿を自動化</p>
+
+<div id="status-bar">
+  <span id="badge-canva" class="badge warn">Canva: 未接続</span>
+  <span id="badge-instagram" class="badge warn">Instagram: 未設定</span>
+</div>
+
+<div class="card">
+
+  <!-- Canva auth -->
+  <button class="btn btn-outline" id="btn-canva-auth">Canva に接続する</button>
+
+  <!-- Form -->
+  <form id="post-form">
+    <div class="field">
+      <label>画像</label>
+      <div id="drop-zone">
+        <input type="file" id="file-input" accept="image/*" />
+        <svg width="40" height="40" fill="none" stroke="#9ca3af" stroke-width="1.5"
+             viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round"
+                d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+        <p>クリックまたはドラッグ&ドロップ</p>
+        <img id="preview" alt="preview" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="caption">テロップ / キャプション</label>
+      <textarea id="caption" name="caption" placeholder="テロップに表示するテキストを入力..." required></textarea>
+    </div>
+
+    <details>
+      <summary>詳細設定（Canva テンプレートフィールド名）</summary>
+      <div class="advanced">
+        <div class="field">
+          <label for="image-field">画像フィールド名</label>
+          <input type="text" id="image-field" value="image" />
+        </div>
+        <div class="field">
+          <label for="text-field">テキストフィールド名</label>
+          <input type="text" id="text-field" value="caption" />
+        </div>
+      </div>
+    </details>
+
+    <div id="steps" style="display:none;">
+      <div class="step" id="step-upload">  <span class="dot"></span> 画像を Canva にアップロード中...</div>
+      <div class="step" id="step-design">  <span class="dot"></span> Canva でデザイン作成中...</div>
+      <div class="step" id="step-export">  <span class="dot"></span> デザインをエクスポート中...</div>
+      <div class="step" id="step-instagram"><span class="dot"></span> Instagram に投稿中...</div>
+    </div>
+
+    <div id="result"></div>
+    <img id="result-img" alt="完成画像" />
+
+    <button type="submit" class="btn btn-primary" id="btn-submit" style="margin-top:1.5rem;">
+      作成して投稿する
+    </button>
+  </form>
+</div>
+
+<script>
+// ---- Status check --------------------------------------------------------
+async function checkStatus() {
+  const res = await fetch('/api/status');
+  const data = await res.json();
+
+  const bc = document.getElementById('badge-canva');
+  bc.textContent = data.canva_authenticated ? 'Canva: 接続済み' : 'Canva: 未接続';
+  bc.className = 'badge ' + (data.canva_authenticated ? 'ok' : 'warn');
+
+  const bi = document.getElementById('badge-instagram');
+  if (data.instagram_configured) {
+    const name = data.instagram_account?.username || '';
+    bi.textContent = `Instagram: @${name}`;
+    bi.className = 'badge ok';
+  } else {
+    bi.textContent = 'Instagram: 未設定';
+    bi.className = 'badge warn';
+  }
+}
+checkStatus();
+
+// ---- Canva auth ----------------------------------------------------------
+document.getElementById('btn-canva-auth').addEventListener('click', async () => {
+  const res = await fetch('/auth/canva');
+  const data = await res.json();
+  window.location.href = data.auth_url;
+});
+
+// ---- File / drop zone ----------------------------------------------------
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const preview   = document.getElementById('preview');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) showPreview(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) showPreview(fileInput.files[0]);
+});
+
+function showPreview(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    preview.src = e.target.result;
+    preview.style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+  // Also update the actual file input
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  fileInput.files = dt.files;
+}
+
+// ---- Step helpers --------------------------------------------------------
+function setStep(id, state) {
+  const el = document.getElementById(id);
+  el.className = 'step ' + state;
+}
+
+// ---- Form submit ---------------------------------------------------------
+document.getElementById('post-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn    = document.getElementById('btn-submit');
+  const result = document.getElementById('result');
+  const rImg   = document.getElementById('result-img');
+
+  if (!fileInput.files[0]) { alert('画像を選択してください'); return; }
+
+  btn.disabled = true;
+  result.style.display = 'none';
+  rImg.style.display = 'none';
+
+  const steps = document.getElementById('steps');
+  steps.style.display = 'block';
+  ['step-upload','step-design','step-export','step-instagram']
+    .forEach(s => setStep(s, ''));
+
+  setStep('step-upload', 'active');
+
+  const formData = new FormData();
+  formData.append('image',       fileInput.files[0]);
+  formData.append('caption',     document.getElementById('caption').value);
+  formData.append('image_field', document.getElementById('image-field').value);
+  formData.append('text_field',  document.getElementById('text-field').value);
+
+  try {
+    // Fake step transitions (actual steps happen server-side)
+    const stepTimer = setInterval(() => {
+      const active = document.querySelector('.step.active');
+      if (!active) return;
+      const all = ['step-upload','step-design','step-export','step-instagram'];
+      const idx = all.indexOf(active.id);
+      if (idx >= 0) setStep(active.id, 'done');
+      if (idx + 1 < all.length) setStep(all[idx + 1], 'active');
+      else clearInterval(stepTimer);
+    }, 3500);
+
+    const res = await fetch('/api/post', { method: 'POST', body: formData });
+    clearInterval(stepTimer);
+
+    ['step-upload','step-design','step-export'].forEach(s => setStep(s, 'done'));
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      setStep('step-instagram', 'err');
+      result.className = 'error';
+      result.textContent = data.detail || 'エラーが発生しました';
+      result.style.display = 'block';
+    } else {
+      setStep('step-instagram', data.instagram_posted ? 'done' : 'done');
+      result.className = 'success';
+      result.textContent = data.instagram_posted
+        ? `Instagram に投稿しました！メディアID: ${data.instagram_media_id}`
+        : `デザイン完成（Instagram 未設定）。画像: ${data.image_url}`;
+      result.style.display = 'block';
+
+      if (data.image_url) {
+        rImg.src = data.image_url;
+        rImg.style.display = 'block';
+      }
+    }
+  } catch (err) {
+    result.className = 'error';
+    result.textContent = '通信エラー: ' + err.message;
+    result.style.display = 'block';
+  }
+
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
